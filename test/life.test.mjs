@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addStartingShapes, createWorld, getCell, resize, setCell, step } from "../life.js";
+import { addStartingShapes, createWorld, getCell, resize, scramble, setCell, step } from "../life.js";
 
 function worldWith(rows, cols, alive) {
   const world = createWorld(rows, cols);
@@ -25,6 +25,11 @@ function run(world, generations) {
 
 test("a lone cell dies", () => {
   assert.deepEqual(living(step(worldWith(5, 5, [[2, 2]]))), []);
+});
+
+test("a crowded cell dies", () => {
+  const world = worldWith(5, 5, [[1, 2], [2, 1], [2, 2], [2, 3], [3, 2]]);
+  assert.equal(getCell(step(world), 2, 2), false);
 });
 
 test("a block stays put", () => {
@@ -55,4 +60,11 @@ test("the starting pulsar repeats every three generations", () => {
   const middle = (w) => living(w).filter(([row]) => row > 40 && row < 60);
   assert.equal(middle(world).length, 48);
   assert.deepEqual(middle(run(world, 3)), middle(world));
+});
+
+test("scramble respects the density and leaves the original alone", () => {
+  const world = createWorld(4, 6);
+  assert.equal(living(scramble(world, 1)).length, 24);
+  assert.equal(living(scramble(world, 0)).length, 0);
+  assert.equal(living(world).length, 0);
 });
