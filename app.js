@@ -1,262 +1,219 @@
-(function (){
-  function makeCell(state, row, col) {
-    const div = document.createElement("div");
-    if (state.cells[row][col]) {
-      div.classList = "" + row + " " + col + " cell on";
-    } else {
-      div.classList = "" + row + " " + col + " cell";
-    }
-    return div;
-  }
-  
-  function drawWorld(state) {
-    state.speedDiv.innerText = state.speed;
-    while (state.appDiv.firstChild) {
-      state.appDiv.removeChild(state.appDiv.firstChild);
-    }
+import {
+  addStartingShapes, createWorld, getCell, resize, scramble, setCell, step,
+} from "./life.js";
 
-    for (let row=0; row<state.rows; row++) {
-      for (let col=0; col<state.cols; col++) {
-        state.appDiv.appendChild(makeCell(state, row, col));
-      }
-    }
-  }
+const TARGET_CELL_SIZE = 16;
 
-  function up(row, rows) {
-    return (row + rows - 1) % rows;
-  }
+const canvas = document.querySelector("#world");
+const context = canvas.getContext("2d");
+const playButton = document.querySelector("#play");
+const speedInput = document.querySelector("#speed");
+const status = document.querySelector("#status");
 
-  function down(row, rows) {
-    return (row + rows + 1) % rows;
-  }
-  
-  function left(col, cols) {
-    return (col + cols - 1) % cols;
-  }
+const styles = getComputedStyle(document.documentElement);
+const colors = {
+  white: styles.getPropertyValue("--white"),
+  yolk: styles.getPropertyValue("--yolk"),
+  ink: styles.getPropertyValue("--ink"),
+  grid: "rgba(23, 56, 63, 0.09)",
+};
 
-  function right(col, cols) {
-    return (col + cols + 1) % cols;
-  }
+let world = null;
+let cellSize = TARGET_CELL_SIZE;
+let timer = null;
+let stroke = null;
+let cursor = null;
+let drawQueued = false;
 
-  function computeLiveNeighbors(state, row, col) {
-    let numberOfLiveNeighbors = 0;
-    const oldCells = state.cells;
-    const rowUp = up(row, state.rows);
-    const rowDown = down(row, state.rows);
-    const colLeft = left(col, state.cols);
-    const colRight = right(col, state.cols);
+function requestDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    draw();
+  });
+}
 
-    if (oldCells[rowUp][colLeft]) numberOfLiveNeighbors++;
-    if (oldCells[rowUp][col]) numberOfLiveNeighbors++;
-    if (oldCells[rowUp][colRight]) numberOfLiveNeighbors++;
-    if (oldCells[row][colLeft]) numberOfLiveNeighbors++;
-    if (oldCells[row][colRight]) numberOfLiveNeighbors++;
-    if (oldCells[rowDown][colLeft]) numberOfLiveNeighbors++;
-    if (oldCells[rowDown][col]) numberOfLiveNeighbors++;
-    if (oldCells[rowDown][colRight]) numberOfLiveNeighbors++;
-
-    return numberOfLiveNeighbors;
-  }
-
-  function computeState(state, row, col) {
-    const numberOfLiveNeighbors = computeLiveNeighbors(state, row, col);
-
-    if (state.cells[row][col]) {
-      return numberOfLiveNeighbors === 2 || numberOfLiveNeighbors === 3;
-    }
-    return numberOfLiveNeighbors === 3;
-  }
-
-  function handlePauseButton(state, event) {
-    event.preventDefault();
-    const target = event.target;
-    if (state.paused) {
-      target.innerText = "pause";
-    } else {
-      target.innerText = "start";
-    }
-
-    state.paused = !state.paused;
-    if (!state.paused) {
-      nextState(state);
-    }
-
-    return false;
-  }
-
-  function handleCellTouch(state, event) {
-    event.preventDefault();
-    const target = event.target;
-    const row = parseInt(target.classList[0], 10);
-    const col = parseInt(target.classList[1], 10);
-    state.cells[row][col] = (!state.cells[row][col]);
-    let on = state.cells[row][col];
-    if (on) {
-      target.classList.add("on");
-    } else {
-      target.classList.remove("on");
-    }
-    return false;
-  }
-
-  function handleFasterTouch(state, event) {
-    event.preventDefault();
-    if (state.speed < 7) {
-      state.speed++;
-      drawWorld(state);
-    }
-    return false;
-  }
-
-  function handleSlowerTouch(state, event) {
-    event.preventDefault();
-    if (state.speed > 1) {
-      state.speed--;
-      drawWorld(state);
-    }
-    return false;
-  }
-
-  function handleClear(state, event) {
-    event.preventDefault();
-    for (row of state.cells) {
-      row.fill(false);
-    }
-    drawWorld(state);
-    return false;
-  }
-
-  function attachHandler(div, handler, state) {
-    div.addEventListener("click", handler.bind(null, state));
-    div.addEventListener("touchStart", handler.bind(null, state));
-  }
-
-  function attachListeners(state) {
-    attachHandler(state.appDiv, handleCellTouch, state);
-    attachHandler(state.pause, handlePauseButton, state);
-    attachHandler(state.fasterDiv, handleFasterTouch, state);
-    attachHandler(state.slowerDiv, handleSlowerTouch, state);
-    attachHandler(state.clearDiv, handleClear, state);
-  }
-
-  function nextState(state) {
-    let newCells = [];
-    for (let row=0; row<state.rows; row++) {
-      newCells[row] = [];
-      for (let col=0; col<state.cols; col++) {
-        newCells[row][col] = computeState(state, row, col);
-      }
-    }
-
-    state.cells = newCells;
-    drawWorld(state);
-    if (!state.paused) {
-      setTimeout(nextState, 500 / state.speed, state);
+function fillCircles(radius, color) {
+  context.beginPath();
+  for (let row = 0; row < world.rows; row++) {
+    for (let col = 0; col < world.cols; col++) {
+      if (!getCell(world, row, col)) continue;
+      const x = (col + 0.5) * cellSize;
+      const y = (row + 0.5) * cellSize;
+      context.moveTo(x + radius, y);
+      context.arc(x, y, radius, 0, Math.PI * 2);
     }
   }
+  context.fillStyle = color;
+  context.fill();
+}
 
-  function blinker(state, row, col) {
-    state.cells[up(row, state.rows)][col] = true;
-    state.cells[row][col] = true;
-    state.cells[down(row, state.rows)][col] = true;
+function draw() {
+  const width = world.cols * cellSize;
+  const height = world.rows * cellSize;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+
+  context.beginPath();
+  for (let col = 0; col <= world.cols; col++) {
+    context.moveTo(col * cellSize, 0);
+    context.lineTo(col * cellSize, height);
+  }
+  for (let row = 0; row <= world.rows; row++) {
+    context.moveTo(0, row * cellSize);
+    context.lineTo(width, row * cellSize);
+  }
+  context.strokeStyle = colors.grid;
+  context.lineWidth = 1;
+  context.stroke();
+
+  // Whites are wider than a cell so that neighbors run together.
+  fillCircles(cellSize * 0.64, colors.white);
+  fillCircles(cellSize * 0.3, colors.yolk);
+
+  if (cursor) {
+    context.strokeStyle = colors.ink;
+    context.lineWidth = 3;
+    context.strokeRect(cursor.col * cellSize, cursor.row * cellSize, cellSize, cellSize);
+  }
+}
+
+function fitToScreen() {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+
+  const cols = Math.max(3, Math.round(width / TARGET_CELL_SIZE));
+  cellSize = width / cols;
+  const rows = Math.max(3, Math.floor(height / cellSize));
+
+  if (!world) {
+    world = createWorld(rows, cols);
+    addStartingShapes(world);
+  } else if (rows !== world.rows || cols !== world.cols) {
+    world = resize(world, rows, cols);
+    stroke = null;
+    if (cursor) moveCursor(0, 0);
   }
 
-  function blonker(state, row, col) {
-    state.cells[row][left(col, state.cols)] = true;
-    state.cells[row][col] = true;
-    state.cells[row][right(col, state.cols)] = true;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  context.setTransform(scale, 0, 0, scale, 0, 0);
+  draw();
+}
+
+function tick() {
+  world = step(world);
+  requestDraw();
+  timer = setTimeout(tick, 500 / speedInput.valueAsNumber);
+}
+
+function togglePlaying() {
+  if (timer === null) {
+    tick();
+  } else {
+    clearTimeout(timer);
+    timer = null;
   }
+  playButton.textContent = timer === null ? "Start" : "Pause";
+}
 
-  function glider(state, row, col) {
-    blonker(state, row, col);
-    state.cells[up(row, state.rows)][col + 1] = true;
-    state.cells[up(up(row, state.rows), state.rows)][col] = true;
+function cellAt(event) {
+  const row = Math.floor(event.offsetY / cellSize);
+  const col = Math.floor(event.offsetX / cellSize);
+  return {
+    row: Math.min(Math.max(row, 0), world.rows - 1),
+    col: Math.min(Math.max(col, 0), world.cols - 1),
+  };
+}
+
+// Pointer events can skip cells during a fast drag, so fill in the line between them.
+function paintLine(from, to, alive) {
+  const steps = Math.max(Math.abs(to.row - from.row), Math.abs(to.col - from.col), 1);
+  for (let i = 0; i <= steps; i++) {
+    const row = Math.round(from.row + ((to.row - from.row) * i) / steps);
+    const col = Math.round(from.col + ((to.col - from.col) * i) / steps);
+    setCell(world, row, col, alive);
   }
+  requestDraw();
+}
 
-  function probe(state, row, col) {
-    blinker(state, row, col);
-    blonker(state, row, col + 3);
-    blinker(state, row, col + 6);
-    blonker(state, row, col + 9);
+function moveCursor(rowDelta, colDelta) {
+  const from = cursor ?? { row: world.rows >> 1, col: world.cols >> 1 };
+  cursor = {
+    row: Math.min(Math.max(from.row + rowDelta, 0), world.rows - 1),
+    col: Math.min(Math.max(from.col + colDelta, 0), world.cols - 1),
+  };
+  requestDraw();
+}
+
+function announceCursor() {
+  const state = getCell(world, cursor.row, cursor.col) ? "egg" : "empty";
+  status.textContent = `Row ${cursor.row + 1}, column ${cursor.col + 1}, ${state}`;
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || !event.isPrimary) return;
+  canvas.setPointerCapture(event.pointerId);
+  cursor = null;
+  const cell = cellAt(event);
+  stroke = { last: cell, alive: !getCell(world, cell.row, cell.col) };
+  paintLine(cell, cell, stroke.alive);
+});
+
+canvas.addEventListener("pointermove", (event) => {
+  if (!stroke || !event.isPrimary) return;
+  const cell = cellAt(event);
+  if (cell.row === stroke.last.row && cell.col === stroke.last.col) return;
+  paintLine(stroke.last, cell, stroke.alive);
+  stroke.last = cell;
+});
+
+canvas.addEventListener("lostpointercapture", () => {
+  stroke = null;
+});
+
+const ARROWS = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+};
+
+canvas.addEventListener("keydown", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key in ARROWS) {
+    moveCursor(...ARROWS[event.key]);
+  } else if (event.key === "Enter" || event.key === " ") {
+    if (!cursor) moveCursor(0, 0);
+    setCell(world, cursor.row, cursor.col, !getCell(world, cursor.row, cursor.col));
+    requestDraw();
+  } else {
+    return;
   }
+  event.preventDefault();
+  announceCursor();
+});
 
-  function pulsar(state, row, col) {
-    blonker(state, row, col);
-    blonker(state, row + 2, col);
+canvas.addEventListener("focus", () => {
+  if (canvas.matches(":focus-visible")) moveCursor(0, 0);
+});
 
-    blonker(state, row, col + 6);
-    blonker(state, row + 2, col + 6);
+canvas.addEventListener("blur", () => {
+  cursor = null;
+  requestDraw();
+});
 
-    blonker(state, row - 5, col + 6);
-    blonker(state, row - 5, col);
+playButton.addEventListener("click", togglePlaying);
 
-    blonker(state, row + 7, col + 6);
-    blonker(state, row + 7, col);
+document.querySelector("#scramble").addEventListener("click", () => {
+  world = scramble(world);
+  requestDraw();
+});
 
-    blinker(state, row - 2, col + 2);
-    blinker(state, row - 2, col + 4);
+document.querySelector("#clear").addEventListener("click", () => {
+  world = createWorld(world.rows, world.cols);
+  requestDraw();
+});
 
-    blinker(state, row + 4, col + 2);
-    blinker(state, row + 4, col + 4);
-
-    blinker(state, row + 4, col + 9);
-    blinker(state, row + 4, col - 3);
-
-    blinker(state, row - 2, col + 9);
-    blinker(state, row - 2, col - 3);
-  }
-
-  function initializeSomeShapes(state) {
-    probe(state, 10, 10);
-    probe(state, 10, 25);
-    probe(state, 10, 50);
-
-    pulsar(state, 30, 20);
-    pulsar(state, 30, 60);
-
-    glider(state, 55, 10);
-    glider(state, 55, 15);
-    glider(state, 55, 20);
-    glider(state, 45, 10);
-    glider(state, 45, 20);
-  }
-
-  function start() {
-    const appDiv = document.querySelector("div.app");
-    const speedDiv = document.querySelector("div.speed-control div.value");
-    const fasterDiv = document.querySelector("div.speed-control div.faster");
-    const slowerDiv = document.querySelector("div.speed-control div.slower");
-    const pause = document.querySelector("div.start-stop");
-    const clearDiv = document.querySelector("div.clear-state");
-    
-    const cells = [];
-    for (let row=0; row<60; row++) {
-      cells[row] = [];
-      for (let col=0; col<80; col++) {
-        cells[row][col] = false;
-      }
-    }
-
-    const state = {
-      paused: true,
-      appDiv: appDiv,
-      speedDiv: speedDiv,
-      fasterDiv: fasterDiv,
-      slowerDiv: slowerDiv,
-      pause: pause,
-      clearDiv: clearDiv,
-      speed: 3,
-      cells: cells,
-      rows: 60,
-      cols: 80
-    };
-
-    initializeSomeShapes(state);
-
-    drawWorld(state);
-    attachListeners(state);
-  }
-
-  start();
-
-})()
+new ResizeObserver(fitToScreen).observe(canvas);

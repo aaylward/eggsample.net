@@ -1,21 +1,30 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>it's alive?</title>
-  <meta charset="utf-8"/>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="description" content="Conway's Game of Life, played with eggs.">
+  <meta name="theme-color" content="#9fd6d2">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
-  <div class="app"></div>
-  <div class="controls">
-    <div class="speed-control">
-      <div class="slower">-</div>
-      <div class="faster">+</div>
-      <div class="value">4</div>
+  <main>
+    <canvas id="world" tabindex="0" role="application"
+      aria-label="Game of Life grid. Arrow keys move, Enter adds or removes an egg."></canvas>
+  </main>
+  <footer>
+    <h1>it's alive?</h1>
+    <div class="controls">
+      <button id="play" type="button">Start</button>
+      <button id="scramble" type="button">Scramble</button>
+      <button id="clear" type="button">Clear</button>
+      <label>Speed <input id="speed" type="range" min="1" max="7" value="3"></label>
     </div>
-    <div class="start-stop">start</div>
-    <div class="clear-state">clear</div>
-  </div>
-  <script src="app.js"></script>
+    <p>Draw on the grid to add eggs.</p>
+  </footer>
+  <div id="status" class="visually-hidden" role="status"></div>
 </body>
 </html>
