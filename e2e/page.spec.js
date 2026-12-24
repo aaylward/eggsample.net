@@ -17,7 +17,8 @@ function eggs(page) {
       for (let col = 0; col < cols; col++) {
         const x = Math.floor((col + 0.5) * size * scale);
         const y = Math.floor((row + 0.5) * size * scale);
-        const [r, g, b] = data.slice((y * canvas.width + x) * 4);
+        const i = (y * canvas.width + x) * 4;
+        const [r, g, b] = data.subarray(i, i + 3);
         if (r > 200 && g > 150 && g < 215 && b < 100) found.push([row, col]);
       }
     }
