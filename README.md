@@ -6,4 +6,8 @@ No build step. The scripts are ES modules, so serve the folder rather than openi
 
     python3 -m http.server
 
-Run the tests with `node --test`.
+To run the tests:
+
+    npm install
+    npx playwright install chromium webkit
+    npm test
